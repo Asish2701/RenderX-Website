@@ -12,7 +12,7 @@ import DynamicProps from './DynamicProps';
 import Collectibles from './Collectibles';
 import WorldZones from './WorldZones';
 
-export default function SoundstageExperience() {
+export default function SoundstageExperience({ isMobile = false }: { isMobile?: boolean }) {
   const visualMode = useSceneStore((s) => s.visualMode);
 
   // Soft sunlit warm-charcoal mist down the corridor matching all 4 reference angles!
@@ -60,12 +60,12 @@ export default function SoundstageExperience() {
       </Environment>
 
       {/* Bright Overhead Daylight Fill + Warm Angled Sun Directional Light */}
-      <ambientLight intensity={visualMode === 'neon' ? 0.22 : 0.62} color="#F2ECE4" />
+      <ambientLight intensity={visualMode === 'neon' ? 0.22 : isMobile ? 0.72 : 0.62} color="#F2ECE4" />
       <directionalLight
         position={[14, 22, 12]}
         intensity={visualMode === 'neon' ? 1.1 : 2.35}
         color="#FFF5E0"
-        castShadow
+        castShadow={!isMobile}
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-18}
         shadow-camera-right={18}
@@ -106,10 +106,10 @@ export default function SoundstageExperience() {
         color="#E11D2E"
       />
 
-      {/* Invisible click-to-fly ground plane */}
+      {/* Invisible click-to-fly ground plane (clear of floor at y=0.04) */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.015, 0]}
+        position={[0, 0.04, 0]}
         onClick={(e) => {
           if (e.delta > 6) return;
           e.stopPropagation();
@@ -126,21 +126,24 @@ export default function SoundstageExperience() {
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
-      <ArchitectureHall />
+      <ArchitectureHall isMobile={isMobile} />
       <WorldZones />
       <DynamicProps />
       <Collectibles />
       <CinemaDrone />
 
-      <EffectComposer multisampling={0}>
-        <Bloom
-          mipmapBlur
-          luminanceThreshold={0.9}
-          intensity={visualMode === 'neon' ? 1.05 : 0.45}
-          radius={0.72}
-        />
-        <Vignette eskil={false} offset={0.28} darkness={0.56} />
-      </EffectComposer>
+      {/* Skip multisampled EffectComposer on mobile to prevent iOS/Android framebuffer flicker */}
+      {!isMobile && (
+        <EffectComposer multisampling={0}>
+          <Bloom
+            mipmapBlur
+            luminanceThreshold={0.9}
+            intensity={visualMode === 'neon' ? 1.05 : 0.45}
+            radius={0.72}
+          />
+          <Vignette eskil={false} offset={0.28} darkness={0.56} />
+        </EffectComposer>
+      )}
     </>
   );
 }

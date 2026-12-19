@@ -46,25 +46,25 @@ export const PROJECT_SCREENS: Array<{
 }> = [
   {
     project: PROJECTS[0],
-    position: [-8.18, 2.95, 10],
+    position: [-7.92, 2.95, 10],
     rotationY: Math.PI / 2,
     padPos: [-4.6, 10],
   },
   {
     project: PROJECTS[1],
-    position: [8.18, 2.95, 10],
+    position: [7.92, 2.95, 10],
     rotationY: -Math.PI / 2,
     padPos: [4.6, 10],
   },
   {
     project: PROJECTS[2],
-    position: [-8.18, 2.95, -10],
+    position: [-7.92, 2.95, -10],
     rotationY: Math.PI / 2,
     padPos: [-4.6, -10],
   },
   {
     project: PROJECTS[3],
-    position: [8.18, 2.95, -10],
+    position: [7.92, 2.95, -10],
     rotationY: -Math.PI / 2,
     padPos: [4.6, -10],
   },

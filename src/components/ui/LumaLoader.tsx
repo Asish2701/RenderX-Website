@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProgress } from '@react-three/drei';
+import { detectMobileDevice } from '@/lib/useIsMobile';
 
 type Phase = 'loading' | 'revealing' | 'done';
 
@@ -10,6 +11,7 @@ const REVEAL_MS = 1250; // Duration of the organic SVG luma iris cutout reveal
 
 export default function LumaLoader() {
   const { progress, active } = useProgress();
+  const isMobile = useMemo(() => detectMobileDevice(), []);
   const [phase, setPhase] = useState<Phase>('loading');
   const [displayPct, setDisplayPct] = useState(0);
   const [revealT, setRevealT] = useState(0); // 0 -> 1 eased reveal progress
@@ -117,90 +119,101 @@ export default function LumaLoader() {
       className="fixed inset-0 z-[100] cursor-pointer overflow-hidden select-none"
       aria-label="Loading RenderX Visuals"
     >
-      {/* Full-screen SVG Luma Matte Curtain (White = solid obsidian, Black = transparent reveal!) */}
-      <svg
-        className="absolute inset-0 h-full w-full"
-        viewBox="0 0 1000 1000"
-        preserveAspectRatio="xMidYMid slice"
-      >
-        <defs>
-          {/* Organic film-burn edge turbulence filter (After Effects Roughen Edges vibe!) */}
-          <filter id="rx-luma-edge" x="-20%" y="-20%" width="140%" height="140%">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.018 0.024"
-              numOctaves="3"
-              seed="7"
-              result="noise"
-            />
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="noise"
-              scale={turbulenceScale}
-              xChannelSelector="R"
-              yChannelSelector="G"
-              result="displaced"
-            />
-            <feGaussianBlur in="displaced" stdDeviation={phase === 'revealing' ? 12 : 0} />
-          </filter>
-
-          {/* True Luminance Track Matte Mask */}
-          <mask id="rx-luma-mask">
-            {/* Solid white base keeps the obsidian curtain opaque */}
-            <rect x="0" y="0" width="1000" height="1000" fill="white" />
-
-            {/* Black shapes punch straight through to the live 3D corridor! */}
-            <g filter="url(#rx-luma-edge)">
-              {/* Primary expanding organic radial iris */}
-              <circle cx="500" cy="500" r={irisRadius} fill="black" />
-              {/* Diagonal cinema shutter wipe slicing across frame */}
-              <g transform="translate(500 500) rotate(-18)">
-                <rect
-                  x={-slitWidth / 2}
-                  y={-slitHeight / 2}
-                  width={slitWidth}
-                  height={slitHeight}
-                  fill="black"
-                />
-              </g>
-            </g>
-          </mask>
-        </defs>
-
-        {/* Obsidian Black curtain masked by the dynamic Luma Matte */}
-        <rect
-          x="0"
-          y="0"
-          width="1000"
-          height="1000"
-          fill="#050505"
-          mask="url(#rx-luma-mask)"
+      {/* Mobile: GPU-composited pure CSS radial iris fade (zero SVG filter flicker on phones!) */}
+      {isMobile ? (
+        <div
+          className="absolute inset-0 bg-[#050505] transition-opacity duration-300"
+          style={{
+            opacity: phase === 'revealing' ? Math.max(0, 1 - safeT) : 1,
+            transform: phase === 'revealing' ? `scale(${1 + safeT * 0.08})` : 'scale(1)',
+          }}
         />
+      ) : (
+        /* Desktop: Full-screen SVG Luma Matte Curtain (White = solid obsidian, Black = transparent reveal!) */
+        <svg
+          className="absolute inset-0 h-full w-full"
+          viewBox="0 0 1000 1000"
+          preserveAspectRatio="xMidYMid slice"
+        >
+          <defs>
+            {/* Organic film-burn edge turbulence filter (After Effects Roughen Edges vibe!) */}
+            <filter id="rx-luma-edge" x="-20%" y="-20%" width="140%" height="140%">
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.018 0.024"
+                numOctaves="3"
+                seed="7"
+                result="noise"
+              />
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="noise"
+                scale={turbulenceScale}
+                xChannelSelector="R"
+                yChannelSelector="G"
+                result="displaced"
+              />
+              <feGaussianBlur in="displaced" stdDeviation={phase === 'revealing' ? 12 : 0} />
+            </filter>
 
-        {/* Subtle Signal Crimson film-burn glow hugging the expanding matte edge */}
-        {phase === 'revealing' && (
-          <g
-            transform="translate(500 500)"
-            opacity={edgeOpacity}
-            style={{ mixBlendMode: 'screen' }}
-          >
-            <circle
-              r={Math.max(10, irisRadius + 6)}
-              fill="none"
-              stroke="#E11D2E"
-              strokeWidth="10"
-              opacity="0.85"
-            />
-            <circle
-              r={Math.max(10, irisRadius - 8)}
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="3"
-              opacity="0.6"
-            />
-          </g>
-        )}
-      </svg>
+            {/* True Luminance Track Matte Mask */}
+            <mask id="rx-luma-mask">
+              {/* Solid white base keeps the obsidian curtain opaque */}
+              <rect x="0" y="0" width="1000" height="1000" fill="white" />
+
+              {/* Black shapes punch straight through to the live 3D corridor! */}
+              <g filter="url(#rx-luma-edge)">
+                {/* Primary expanding organic radial iris */}
+                <circle cx="500" cy="500" r={irisRadius} fill="black" />
+                {/* Diagonal cinema shutter wipe slicing across frame */}
+                <g transform="translate(500 500) rotate(-18)">
+                  <rect
+                    x={-slitWidth / 2}
+                    y={-slitHeight / 2}
+                    width={slitWidth}
+                    height={slitHeight}
+                    fill="black"
+                  />
+                </g>
+              </g>
+            </mask>
+          </defs>
+
+          {/* Obsidian Black curtain masked by the dynamic Luma Matte */}
+          <rect
+            x="0"
+            y="0"
+            width="1000"
+            height="1000"
+            fill="#050505"
+            mask="url(#rx-luma-mask)"
+          />
+
+          {/* Subtle Signal Crimson film-burn glow hugging the expanding matte edge */}
+          {phase === 'revealing' && (
+            <g
+              transform="translate(500 500)"
+              opacity={edgeOpacity}
+              style={{ mixBlendMode: 'screen' }}
+            >
+              <circle
+                r={Math.max(10, irisRadius + 6)}
+                fill="none"
+                stroke="#E11D2E"
+                strokeWidth="10"
+                opacity="0.85"
+              />
+              <circle
+                r={Math.max(10, irisRadius - 8)}
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="3"
+                opacity="0.6"
+              />
+            </g>
+          )}
+        </svg>
+      )}
 
       {/* Centerpiece Official Logo with Animated Luminance Sweep Matte */}
       <div

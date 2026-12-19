@@ -16,7 +16,7 @@ const SoundstageScene = dynamic(() => import('@/components/canvas/SoundstageScen
 
 export default function HomePage() {
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-obsidian text-slate-100 select-none">
+    <main className="relative h-[100dvh] w-screen overflow-hidden bg-obsidian text-slate-100 select-none">
       {/* Live Playable 3D RenderX Soundstage */}
       <SoundstageScene />
 

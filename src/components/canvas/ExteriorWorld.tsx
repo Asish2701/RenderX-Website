@@ -450,13 +450,13 @@ export default function ExteriorWorld() {
       {/* ================================================================= */}
       {/* 3. TEXTURED MEADOW LAWN, LIMESTONE WALKWAY & BOLLARD LIGHTS       */}
       {/* ================================================================= */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, -78]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, -78]} receiveShadow>
         <planeGeometry args={[110, 62]} />
         <meshStandardMaterial map={grassTex} roughness={0.96} metalness={0.02} fog={false} />
       </mesh>
 
-      {/* Textured travertine/limestone paver walkway */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, -68]} receiveShadow>
+      {/* Textured travertine/limestone paver walkway (clean clearance above lawn) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, -68]} receiveShadow>
         <planeGeometry args={[5.4, 42]} />
         <meshStandardMaterial map={paverTex} roughness={0.86} metalness={0.04} fog={false} />
       </mesh>
@@ -490,8 +490,8 @@ export default function ExteriorWorld() {
             <meshStandardMaterial color="#2C2A27" roughness={0.72} metalness={0.18} fog={false} />
           </mesh>
           {/* Animated rippling Fresnel sky-reflecting water surface */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.21, 0]}>
-            <planeGeometry args={[3.75, 13.2, 24, 48]} />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.28, 0]}>
+            <planeGeometry args={[3.75, 13.2, 16, 32]} />
             <primitive object={waterMat} attach="material" />
           </mesh>
         </group>

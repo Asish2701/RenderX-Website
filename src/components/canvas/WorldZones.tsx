@@ -74,25 +74,34 @@ export default function WorldZones() {
 
   return (
     <group>
-      {/* Speed Boost Chevron Strips pointing straight down the sunlit gallery */}
+      {/* Speed Boost Chevron Strips (y=0.085 + polygonOffset for crisp zero-flicker mobile depth) */}
       {BOOST_STRIPS.map((strip) => (
         <group
           key={strip.id}
-          position={[strip.position[0], 0.045, strip.position[1]]}
+          position={[strip.position[0], 0.085, strip.position[1]]}
           rotation={[0, strip.rotationY, 0]}
         >
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[2.6, 3.4]} />
-            <meshBasicMaterial color={strip.color} transparent opacity={0.1} depthWrite={false} />
+            <meshBasicMaterial
+              color={strip.color}
+              transparent
+              opacity={0.1}
+              depthWrite={false}
+              polygonOffset
+              polygonOffsetFactor={-4}
+            />
           </mesh>
           {[-0.9, 0, 0.9].map((zOff, idx) => (
-            <mesh key={idx} position={[0, 0.02, zOff]} rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
+            <mesh key={idx} position={[0, 0.04, zOff]} rotation={[-Math.PI / 2, 0, Math.PI / 2]}>
               <ringGeometry args={[0.46, 0.7, 3]} />
               <meshBasicMaterial
                 color={strip.color}
                 transparent
                 opacity={0.85}
                 depthWrite={false}
+                polygonOffset
+                polygonOffsetFactor={-5}
                 toneMapped={false}
               />
             </mesh>
@@ -100,13 +109,13 @@ export default function WorldZones() {
         </group>
       ))}
 
-      {/* Interactive Ground Pads */}
+      {/* Interactive Ground Pads (y=0.10 + polygonOffset) */}
       {INTERACTIVE_PADS.map((pad, idx) => {
         const isActive = pad.id === activePadId;
         return (
           <group
             key={pad.id}
-            position={[pad.position[0], 0.05, pad.position[1]]}
+            position={[pad.position[0], 0.1, pad.position[1]]}
             onClick={(e) => {
               e.stopPropagation();
               sound.unlock();
@@ -126,6 +135,8 @@ export default function WorldZones() {
                 transparent
                 opacity={isActive ? 0.18 : 0.08}
                 depthWrite={false}
+                polygonOffset
+                polygonOffsetFactor={-4}
               />
             </mesh>
             <mesh
@@ -133,12 +144,15 @@ export default function WorldZones() {
                 padRingRefs.current[idx] = el;
               }}
               rotation={[-Math.PI / 2, 0, 0]}
+              position={[0, 0.025, 0]}
             >
               <ringGeometry args={[pad.radius - 0.14, pad.radius, 40]} />
               <meshBasicMaterial
                 color={pad.color}
                 transparent
                 opacity={isActive ? 0.85 : 0.52}
+                polygonOffset
+                polygonOffsetFactor={-5}
               />
             </mesh>
           </group>
@@ -212,7 +226,7 @@ export default function WorldZones() {
             }}
           >
             {/* Dark recessed display frame bezel */}
-            <mesh position={[0, 0, -0.09]}>
+            <mesh position={[0, 0, -0.1]}>
               <boxGeometry args={[9.45, 4.45, 0.18]} />
               <meshStandardMaterial
                 color="#111114"
@@ -223,8 +237,8 @@ export default function WorldZones() {
                 wireframe={isWire}
               />
             </mesh>
-            {/* Crisp wall-mounted real-project display */}
-            <mesh position={[0, 0, 0.01]}>
+            {/* Crisp wall-mounted real-project display (clean 0.08 Z clearance) */}
+            <mesh position={[0, 0, 0.08]}>
               <planeGeometry args={[9.1, 4.15]} />
               <meshBasicMaterial map={projectTextures[idx]} toneMapped={false} />
             </mesh>

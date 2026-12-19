@@ -18,7 +18,8 @@ html,
 body {
   background-color: var(--rx-bg);
   color: var(--rx-fg);
-  overflow-x: hidden;
+  overflow: hidden;
+  overscroll-behavior: none;
   scroll-behavior: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -40,7 +41,21 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
-/* Subtle 35mm cinema film-grain overlay gluing WebGL + UI together */
+/* Lighter compositor layer on mobile to prevent WebGL + backdrop-blur flickering */
+@media (max-width: 899px), (pointer: coarse) {
+  .rx-glass {
+    background: rgba(10, 10, 13, 0.84);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  .rx-grain {
+    display: none;
+  }
+}
+
+/* Subtle 35mm cinema film-grain overlay (desktop) */
 .rx-grain {
   pointer-events: none;
   position: fixed;

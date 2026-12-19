@@ -21,7 +21,7 @@ const ARCH_Z = [40, 20, 0, -20, -40];
 // Bay centers between bulkhead arches
 const BAY_Z = [30, 10, -10, -30];
 
-export default function ArchitectureHall() {
+export default function ArchitectureHall({ isMobile = false }: { isMobile?: boolean }) {
   const visualMode = useSceneStore((s) => s.visualMode);
   const holoRefs = useRef<(THREE.Mesh | null)[]>([]);
   const logoTex = useTexture('/brand/renderx-logo.png');
@@ -116,33 +116,50 @@ export default function ArchitectureHall() {
     <group>
       {/* ================================================================= */}
       {/* 1. POLISHED DARK ARCHITECTURAL CONCRETE REFLECTIVE FLOOR          */}
+      {/*    (Full planar reflector on desktop; rock-solid glossy PBR on    */}
+      {/*     mobile so phones never flicker or drop reflection framebuffers)*/}
       {/* ================================================================= */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
         <planeGeometry args={[W * 2 + 2, L * 2 + 4]} />
-        <MeshReflectorMaterial
-          blur={[280, 100]}
-          resolution={768}
-          mixBlur={0.94}
-          mixStrength={visualMode === 'neon' ? 2.2 : 1.55}
-          mirror={visualMode === 'neon' ? 0.68 : 0.52}
-          depthScale={0.5}
-          minDepthThreshold={0.45}
-          maxDepthThreshold={1.35}
-          map={floorPBR.map}
-          roughnessMap={floorPBR.roughnessMap}
-          bumpMap={floorPBR.bumpMap}
-          bumpScale={0.025}
-          roughness={visualMode === 'neon' ? 0.42 : 0.56}
-          metalness={0.5}
-          color={visualMode === 'wireframe' ? '#707580' : '#B8B4B2'}
-        />
+        {isMobile ? (
+          <meshPhysicalMaterial
+            map={floorPBR.map}
+            roughnessMap={floorPBR.roughnessMap}
+            bumpMap={floorPBR.bumpMap}
+            bumpScale={0.025}
+            roughness={0.34}
+            metalness={0.58}
+            clearcoat={0.72}
+            clearcoatRoughness={0.22}
+            envMapIntensity={1.35}
+            color="#C8C4C2"
+          />
+        ) : (
+          <MeshReflectorMaterial
+            blur={[280, 100]}
+            resolution={768}
+            mixBlur={0.94}
+            mixStrength={visualMode === 'neon' ? 2.2 : 1.55}
+            mirror={visualMode === 'neon' ? 0.68 : 0.52}
+            depthScale={0.5}
+            minDepthThreshold={0.45}
+            maxDepthThreshold={1.35}
+            map={floorPBR.map}
+            roughnessMap={floorPBR.roughnessMap}
+            bumpMap={floorPBR.bumpMap}
+            bumpScale={0.025}
+            roughness={visualMode === 'neon' ? 0.42 : 0.56}
+            metalness={0.5}
+            color={visualMode === 'wireframe' ? '#707580' : '#B8B4B2'}
+          />
+        )}
       </mesh>
 
-      {/* Warm Crisp Multi-Pane Sunlight Floor Patches from Overhead Skylights! */}
+      {/* Warm Crisp Multi-Pane Sunlight Floor Patches (y=0.055 + polygonOffset: zero z-fighting!) */}
       {BAY_Z.map((bz) => (
         <mesh
           key={`sun-${bz}`}
-          position={[-2.2, 0.022, bz]}
+          position={[-2.2, 0.055, bz]}
           rotation={[-Math.PI / 2, 0, Math.PI / 2]}
         >
           <planeGeometry args={[12.8, 5.2]} />
@@ -152,6 +169,8 @@ export default function ArchitectureHall() {
             transparent
             opacity={visualMode === 'neon' ? 0.08 : 0.24}
             depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-2}
             blending={THREE.AdditiveBlending}
           />
         </mesh>
@@ -221,12 +240,12 @@ export default function ArchitectureHall() {
               />
             </mesh>
 
-            {/* Subtle warm sunlit streaks on lower left wall matching reference */}
+            {/* Subtle warm sunlit streaks on lower left wall (clear of wall face!) */}
             {!isRight &&
               BAY_Z.map((bz) => (
                 <mesh
                   key={`wsun-${bz}`}
-                  position={[innerX + 0.04, 5.2, bz + 2.5]}
+                  position={[innerX + 0.14, 5.2, bz + 2.5]}
                   rotation={[0, Math.PI / 2, 0]}
                 >
                   <planeGeometry args={[4.4, 1.5]} />
@@ -234,8 +253,10 @@ export default function ArchitectureHall() {
                     map={sunPatchTex}
                     color="#FFF4DA"
                     transparent
-                    opacity={visualMode === 'neon' ? 0.06 : 0.22}
+                    opacity={visualMode === 'neon' ? 0.06 : 0.2}
                     depthWrite={false}
+                    polygonOffset
+                    polygonOffsetFactor={-2}
                     blending={THREE.AdditiveBlending}
                   />
                 </mesh>
@@ -379,13 +400,13 @@ export default function ArchitectureHall() {
       {/* ================================================================= */}
       {[30, -30].map((bz, idx) => (
         <group key={`holo-${bz}`}>
-          {/* Left Wall Display */}
-          <group position={[-W + 0.34, 3.1, bz]} rotation={[0, Math.PI / 2, 0]}>
-            <mesh position={[0, 0, -0.06]}>
-              <boxGeometry args={[12.4, 4.15, 0.14]} />
+          {/* Left Wall Display (clean 0.18 clearance off wall face) */}
+          <group position={[-W + 0.44, 3.1, bz]} rotation={[0, Math.PI / 2, 0]}>
+            <mesh position={[0, 0, -0.09]}>
+              <boxGeometry args={[12.4, 4.15, 0.16]} />
               <meshStandardMaterial color="#111114" metalness={0.85} roughness={0.22} />
             </mesh>
-            <mesh>
+            <mesh position={[0, 0, 0.06]}>
               <planeGeometry args={[12.0, 3.85]} />
               <meshBasicMaterial
                 map={idx === 0 ? holoGlobe : holoNet}
@@ -394,13 +415,13 @@ export default function ArchitectureHall() {
             </mesh>
           </group>
 
-          {/* Right Wall Display */}
-          <group position={[W - 0.34, 3.1, bz]} rotation={[0, -Math.PI / 2, 0]}>
-            <mesh position={[0, 0, -0.06]}>
-              <boxGeometry args={[12.4, 4.15, 0.14]} />
+          {/* Right Wall Display (clean 0.18 clearance off wall face) */}
+          <group position={[W - 0.44, 3.1, bz]} rotation={[0, -Math.PI / 2, 0]}>
+            <mesh position={[0, 0, -0.09]}>
+              <boxGeometry args={[12.4, 4.15, 0.16]} />
               <meshStandardMaterial color="#111114" metalness={0.85} roughness={0.22} />
             </mesh>
-            <mesh>
+            <mesh position={[0, 0, 0.06]}>
               <planeGeometry args={[12.0, 3.85]} />
               <meshBasicMaterial
                 map={idx === 0 ? holoWaves : holoGlobe}
@@ -474,7 +495,7 @@ export default function ArchitectureHall() {
       {/* ================================================================= */}
       <ExteriorWorld />
       {/* Warm sunlight flare spilling in through the glass atrium doors */}
-      <mesh position={[0, 0.025, -L + 6.2]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, 0.06, -L + 6.2]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[11.5, 12.4]} />
         <meshBasicMaterial
           map={sunPatchTex}
@@ -482,6 +503,8 @@ export default function ArchitectureHall() {
           transparent
           opacity={visualMode === 'neon' ? 0.04 : 0.09}
           depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-3}
           blending={THREE.AdditiveBlending}
         />
       </mesh>
