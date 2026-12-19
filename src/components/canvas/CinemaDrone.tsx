@@ -52,22 +52,28 @@ export default function CinemaDrone() {
   const pointerLockedRef = useRef(false);
   const freeCamPosRef = useRef(new THREE.Vector3(0, 3.3, 44.5));
   const lastModeRef = useRef<'follow' | 'free'>('follow');
-  const gyroBaseRef = useRef<{ alpha: number; beta: number } | null>(null);
+  const gyroBaseRef = useRef<{ alpha: number; beta: number; gamma: number } | null>(null);
+  const gyroMoveRef = useRef({ fwd: 0, right: 0 });
 
   useEffect(() => {
     worldRuntime.dronePos.set(0, DRONE_BASE_Y, 35.5);
     worldRuntime.droneYaw = 0;
   }, []);
 
-  // Mobile Gyroscope (DeviceOrientation) POV Look — works on Android & iOS 13+!
+  // Mobile Gyroscope (DeviceOrientation) POV Look + Tilt-to-Fly Movement (Android & iOS 13+!)
   useEffect(() => {
     if (!gyroEnabled || typeof window === 'undefined') {
       gyroBaseRef.current = null;
+      gyroMoveRef.current.fwd = 0;
+      gyroMoveRef.current.right = 0;
       return;
     }
 
-    // Re-calibrate baseline to current holding angle on every enable
+    // Re-calibrate neutral holding pose every time Gyro is enabled
+    const gyroMove = gyroMoveRef.current;
     gyroBaseRef.current = null;
+    gyroMove.fwd = 0;
+    gyroMove.right = 0;
 
     const wrapDeg = (deg: number) => {
       let d = deg;
@@ -76,48 +82,76 @@ export default function CinemaDrone() {
       return d;
     };
 
+    const applyDeadzone = (val: number, dead: number, maxRange: number) => {
+      const abs = Math.abs(val);
+      if (abs <= dead) return 0;
+      return Math.sign(val) * Math.min(1, (abs - dead) / (maxRange - dead));
+    };
+
     const onOrientation = (e: DeviceOrientationEvent) => {
       if (e.alpha === null || e.beta === null) return;
       const store = useSceneStore.getState();
-      if (store.viewMode === 'portfolio') return;
       if (
+        store.viewMode === 'portfolio' ||
         store.selectedProjectId ||
         store.selectedServiceIndex !== null ||
         store.studioOpen ||
         store.contactOpen
       ) {
+        gyroMoveRef.current.fwd = 0;
+        gyroMoveRef.current.right = 0;
         return;
       }
 
+      const gamma = e.gamma ?? 0;
       if (!gyroBaseRef.current) {
-        gyroBaseRef.current = { alpha: e.alpha, beta: e.beta };
+        gyroBaseRef.current = { alpha: e.alpha, beta: e.beta, gamma };
         return;
       }
 
       const dAlpha = wrapDeg(e.alpha - gyroBaseRef.current.alpha);
       const dBeta = THREE.MathUtils.clamp(e.beta - gyroBaseRef.current.beta, -48, 48);
+      const dGamma = THREE.MathUtils.clamp(wrapDeg(gamma - gyroBaseRef.current.gamma), -45, 45);
 
-      // Gentle 1.35x amplification so natural wrist turns explore 360° comfortably
+      // 1. Yaw turn rotates POV smoothly around you
       targetYawRef.current = THREE.MathUtils.degToRad(dAlpha * 1.35);
 
+      // 2. Tilt phone forward (dBeta < 0) = fly FORWARD, tilt back (dBeta > 0) = fly BACKWARD!
+      //    5° deadzone keeps hover rock-steady when holding comfortably; 26° reaches full throttle
+      gyroMoveRef.current.fwd = -applyDeadzone(dBeta, 5, 26);
+
+      // 3. Roll phone left/right (dGamma) = smooth strafe left/right!
+      gyroMoveRef.current.right = applyDeadzone(dGamma, 6, 28);
+
+      // 4. Subtle pitch tilt feedback following your tilt so flying feels alive
       if (store.cameraMode === 'free') {
         targetPitchRef.current = THREE.MathUtils.clamp(
-          THREE.MathUtils.degToRad(dBeta * 1.15),
-          -1.15,
-          1.15
+          THREE.MathUtils.degToRad(dBeta * 0.65),
+          -1.05,
+          1.05
         );
       } else {
         targetPitchRef.current = THREE.MathUtils.clamp(
-          -0.22 + THREE.MathUtils.degToRad(dBeta * 0.95),
-          -1.0,
-          0.36
+          -0.22 + THREE.MathUtils.degToRad(dBeta * 0.38),
+          -0.85,
+          0.25
         );
+      }
+
+      if (!store.hasEntered && (Math.abs(gyroMoveRef.current.fwd) > 0.1 || Math.abs(gyroMoveRef.current.right) > 0.1)) {
+        store.setHasEntered(true);
+      }
+      if (Math.abs(gyroMoveRef.current.fwd) > 0.05 || Math.abs(gyroMoveRef.current.right) > 0.05) {
+        worldRuntime.waypoint = null;
+        worldRuntime.teleportTarget = null;
       }
     };
 
     window.addEventListener('deviceorientation', onOrientation, true);
     return () => {
       window.removeEventListener('deviceorientation', onOrientation, true);
+      gyroMove.fwd = 0;
+      gyroMove.right = 0;
     };
   }, [gyroEnabled]);
 
@@ -433,10 +467,12 @@ export default function CinemaDrone() {
     let moveZ = 0;
 
     if (!inputPaused && isFreeCam) {
-      // First-person free-roam fly-through camera!
+      // First-person free-roam fly-through camera (keyboard + gyro tilt-to-fly!)
       const k = worldRuntime.keys;
-      const fwdAmt = (k.forward ? 1 : 0) - (k.backward ? 1 : 0);
-      const rightAmt = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+      const gFwd = store.gyroEnabled ? gyroMoveRef.current.fwd : 0;
+      const gRight = store.gyroEnabled ? gyroMoveRef.current.right : 0;
+      const fwdAmt = (k.forward ? 1 : 0) - (k.backward ? 1 : 0) + gFwd;
+      const rightAmt = (k.right ? 1 : 0) - (k.left ? 1 : 0) + gRight;
       const upAmt = (k.up ? 1 : 0) - (k.down ? 1 : 0);
       const flySpd = k.boost ? 28 : 15;
 
@@ -453,11 +489,13 @@ export default function CinemaDrone() {
       freeCamPosRef.current.z = THREE.MathUtils.clamp(freeCamPosRef.current.z, -CORRIDOR_HALF_L + 1.6, CORRIDOR_HALF_L - 1.6);
       worldRuntime.isBoosting = false;
     } else if (!inputPaused) {
-      // Camera-relative drone flight!
+      // Camera-relative drone flight (keyboard + touch D-pad + gyro tilt-to-fly!)
       const k = worldRuntime.keys;
       const touch = worldRuntime.touchInput;
-      const rawFwd = (k.forward ? 1 : 0) - (k.backward ? 1 : 0) + touch.y;
-      const rawRight = (k.right ? 1 : 0) - (k.left ? 1 : 0) + touch.x;
+      const gFwd = store.gyroEnabled ? gyroMoveRef.current.fwd : 0;
+      const gRight = store.gyroEnabled ? gyroMoveRef.current.right : 0;
+      const rawFwd = (k.forward ? 1 : 0) - (k.backward ? 1 : 0) + touch.y + gFwd;
+      const rawRight = (k.right ? 1 : 0) - (k.left ? 1 : 0) + touch.x + gRight;
 
       if (Math.abs(rawFwd) > 0.01 || Math.abs(rawRight) > 0.01) {
         moveX = _fwd.x * rawFwd + _right.x * rawRight;

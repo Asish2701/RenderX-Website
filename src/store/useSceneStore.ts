@@ -130,8 +130,8 @@ export const useSceneStore = create<SceneState>((set, get) => ({
     set({
       gyroEnabled,
       toastMessage: gyroEnabled
-        ? 'Gyro POV active — tilt or turn your phone to look around!'
-        : 'Gyro POV turned off',
+        ? 'Gyro active — tilt forward/back to fly • roll to strafe • turn to look!'
+        : 'Gyro controls turned off',
     });
   },
   toggleCameraMode: () => {
