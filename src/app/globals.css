@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --rx-bg: #050505;
+  --rx-surface: #111114;
+  --rx-fg: #ffffff;
+  --rx-ivory: #efe0c9;
+  --rx-muted: #a1a1aa;
+  --rx-accent: #e11d2e;
+  --rx-glow: #7f1d1d;
+  --rx-border: rgba(255, 255, 255, 0.09);
+}
+
+html,
+body {
+  background-color: var(--rx-bg);
+  color: var(--rx-fg);
+  overflow-x: hidden;
+  scroll-behavior: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: rgba(225, 29, 46, 0.48);
+  color: #ffffff;
+}
+
+/* Subtle luxury glass specular hairline helper */
+.rx-glass {
+  background: linear-gradient(180deg, rgba(20, 20, 24, 0.66) 0%, rgba(8, 8, 11, 0.72) 100%);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Subtle 35mm cinema film-grain overlay gluing WebGL + UI together */
+.rx-grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  mix-blend-mode: overlay;
+}
+
+/* Refined minimal scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--rx-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--rx-accent);
+}

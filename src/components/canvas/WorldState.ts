@@ -1,0 +1,75 @@
+import * as THREE from 'three';
+
+// Mutable runtime state shared between 3D components inside useFrame (zero React re-renders!)
+export const worldRuntime = {
+  dronePos: new THREE.Vector3(0, 1.25, 35.5),
+  droneVel: new THREE.Vector3(0, 0, 0),
+  droneYaw: 0, // 0 faces -Z
+  droneSpeed: 0,
+  isBoosting: false,
+  boostTimer: 0,
+
+  // Click-to-fly waypoint target
+  waypoint: null as THREE.Vector2 | null,
+  waypointActiveTime: 0,
+
+  // Teleport target (from top navbar buttons)
+  teleportTarget: null as { x: number; z: number; yaw?: number } | null,
+
+  // Camera shake intensity (decays every frame)
+  shake: 0,
+
+  // Expanding camera-flash shockwave pulse ring
+  pulse: {
+    active: false,
+    origin: new THREE.Vector3(),
+    radius: 0,
+    maxRadius: 9.5,
+    age: 0,
+  },
+
+  // Keyboard & touch virtual joystick state
+  keys: {
+    forward: false,
+    backward: false,
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    boost: false,
+  },
+  touchInput: {
+    x: 0, // -1..1
+    y: 0, // -1..1 (positive = forward)
+    boost: false,
+  },
+
+  // Queue a camera-flash pulse from UI or keyboard
+  requestPulse: false,
+
+  // Pending fireworks celebration burst center
+  burstQueue: [] as Array<{ x: number; y: number; z: number; color: string; count: number }>,
+};
+
+export function triggerWorldPulse() {
+  worldRuntime.requestPulse = true;
+}
+
+export function setWaypointTarget(x: number, z: number) {
+  worldRuntime.waypoint = new THREE.Vector2(x, z);
+  worldRuntime.waypointActiveTime = 0;
+  worldRuntime.teleportTarget = null;
+}
+
+export function teleportDroneTo(x: number, z: number, lookAtX?: number, lookAtZ?: number) {
+  const yaw =
+    lookAtX !== undefined && lookAtZ !== undefined
+      ? Math.atan2(-(lookAtX - x), -(lookAtZ - z))
+      : worldRuntime.droneYaw;
+  worldRuntime.teleportTarget = { x, z, yaw };
+  worldRuntime.waypoint = null;
+}
+
+export function queueParticleBurst(x: number, y: number, z: number, color: string, count = 22) {
+  worldRuntime.burstQueue.push({ x, y, z, color, count });
+}
