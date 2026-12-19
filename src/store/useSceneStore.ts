@@ -19,6 +19,7 @@ interface SceneState {
   viewMode: ViewMode;
   visualMode: VisualMode;
   cameraMode: CameraMode;
+  gyroEnabled: boolean;
   soundEnabled: boolean;
   accentColor: string;
 
@@ -53,6 +54,7 @@ interface SceneState {
   setVisualMode: (mode: VisualMode) => void;
   setCameraMode: (mode: CameraMode) => void;
   toggleCameraMode: () => void;
+  setGyroEnabled: (enabled: boolean) => void;
   toggleSound: () => void;
   setAccentColor: (color: string) => void;
   collectFrame: (id: number) => void;
@@ -82,6 +84,7 @@ export const useSceneStore = create<SceneState>((set, get) => ({
   viewMode: 'play',
   visualMode: 'cinema',
   cameraMode: 'follow',
+  gyroEnabled: false,
   soundEnabled: true,
   accentColor: '#E11D2E',
 
@@ -121,6 +124,15 @@ export const useSceneStore = create<SceneState>((set, get) => ({
   setCameraMode: (cameraMode) => {
     sound.playUiClick();
     set({ cameraMode });
+  },
+  setGyroEnabled: (gyroEnabled) => {
+    sound.playUiClick();
+    set({
+      gyroEnabled,
+      toastMessage: gyroEnabled
+        ? 'Gyro POV active — tilt or turn your phone to look around!'
+        : 'Gyro POV turned off',
+    });
   },
   toggleCameraMode: () => {
     const next = get().cameraMode === 'follow' ? 'free' : 'follow';

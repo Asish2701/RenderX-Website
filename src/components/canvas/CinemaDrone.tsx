@@ -39,10 +39,11 @@ export default function CinemaDrone() {
   const trailRef = useRef<THREE.Mesh>(null);
 
   const visualMode = useSceneStore((s) => s.visualMode);
+  const gyroEnabled = useSceneStore((s) => s.gyroEnabled);
   const lastTelemetryRef = useRef(0);
   const boostCooldownRef = useRef(0);
 
-  // Smooth Cursor-Driven POV state (yaw/pitch rotate freely on cursor movement — no drag needed!)
+  // Smooth Cursor-Driven & Gyroscope POV state
   const targetYawRef = useRef(0);
   const targetPitchRef = useRef(-0.22);
   const currentYawRef = useRef(0);
@@ -51,11 +52,74 @@ export default function CinemaDrone() {
   const pointerLockedRef = useRef(false);
   const freeCamPosRef = useRef(new THREE.Vector3(0, 3.3, 44.5));
   const lastModeRef = useRef<'follow' | 'free'>('follow');
+  const gyroBaseRef = useRef<{ alpha: number; beta: number } | null>(null);
 
   useEffect(() => {
     worldRuntime.dronePos.set(0, DRONE_BASE_Y, 35.5);
     worldRuntime.droneYaw = 0;
   }, []);
+
+  // Mobile Gyroscope (DeviceOrientation) POV Look — works on Android & iOS 13+!
+  useEffect(() => {
+    if (!gyroEnabled || typeof window === 'undefined') {
+      gyroBaseRef.current = null;
+      return;
+    }
+
+    // Re-calibrate baseline to current holding angle on every enable
+    gyroBaseRef.current = null;
+
+    const wrapDeg = (deg: number) => {
+      let d = deg;
+      while (d > 180) d -= 360;
+      while (d < -180) d += 360;
+      return d;
+    };
+
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (e.alpha === null || e.beta === null) return;
+      const store = useSceneStore.getState();
+      if (store.viewMode === 'portfolio') return;
+      if (
+        store.selectedProjectId ||
+        store.selectedServiceIndex !== null ||
+        store.studioOpen ||
+        store.contactOpen
+      ) {
+        return;
+      }
+
+      if (!gyroBaseRef.current) {
+        gyroBaseRef.current = { alpha: e.alpha, beta: e.beta };
+        return;
+      }
+
+      const dAlpha = wrapDeg(e.alpha - gyroBaseRef.current.alpha);
+      const dBeta = THREE.MathUtils.clamp(e.beta - gyroBaseRef.current.beta, -48, 48);
+
+      // Gentle 1.35x amplification so natural wrist turns explore 360° comfortably
+      targetYawRef.current = THREE.MathUtils.degToRad(dAlpha * 1.35);
+
+      if (store.cameraMode === 'free') {
+        targetPitchRef.current = THREE.MathUtils.clamp(
+          THREE.MathUtils.degToRad(dBeta * 1.15),
+          -1.15,
+          1.15
+        );
+      } else {
+        targetPitchRef.current = THREE.MathUtils.clamp(
+          -0.22 + THREE.MathUtils.degToRad(dBeta * 0.95),
+          -1.0,
+          0.36
+        );
+      }
+    };
+
+    window.addEventListener('deviceorientation', onOrientation, true);
+    return () => {
+      window.removeEventListener('deviceorientation', onOrientation, true);
+    };
+  }, [gyroEnabled]);
 
   // Mouse cursor POV rotation + scroll wheel zoom + optional pointer-lock FPS look
   useEffect(() => {
@@ -63,6 +127,7 @@ export default function CinemaDrone() {
 
     const onMouseMove = (e: MouseEvent) => {
       const store = useSceneStore.getState();
+      if (store.gyroEnabled) return;
       if (store.viewMode === 'portfolio') return;
       if (
         store.selectedProjectId ||

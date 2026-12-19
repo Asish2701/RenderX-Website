@@ -1,20 +1,61 @@
 'use client';
 
-import { Volume2, VolumeX, LayoutGrid, Gamepad2, Video } from 'lucide-react';
+import { Volume2, VolumeX, LayoutGrid, Gamepad2, Video, Compass } from 'lucide-react';
 import { ZONE_TELEPORTS } from '@/lib/worldLayout';
 import { useSceneStore } from '@/store/useSceneStore';
 import { teleportDroneTo } from '@/components/canvas/WorldState';
 import { sound } from '@/lib/sound';
+
+interface IOSDeviceOrientationEvent extends DeviceOrientationEvent {
+  requestPermission?: () => Promise<'granted' | 'denied'>;
+}
 
 export default function Navbar() {
   const viewMode = useSceneStore((s) => s.viewMode);
   const setViewMode = useSceneStore((s) => s.setViewMode);
   const cameraMode = useSceneStore((s) => s.cameraMode);
   const toggleCameraMode = useSceneStore((s) => s.toggleCameraMode);
+  const gyroEnabled = useSceneStore((s) => s.gyroEnabled);
+  const setGyroEnabled = useSceneStore((s) => s.setGyroEnabled);
+  const showToast = useSceneStore((s) => s.showToast);
   const soundEnabled = useSceneStore((s) => s.soundEnabled);
   const toggleSound = useSceneStore((s) => s.toggleSound);
   const setHasEntered = useSceneStore((s) => s.setHasEntered);
   const closeAllOverlays = useSceneStore((s) => s.closeAllOverlays);
+
+  const handleToggleGyro = async () => {
+    sound.unlock();
+    setHasEntered(true);
+
+    if (gyroEnabled) {
+      setGyroEnabled(false);
+      return;
+    }
+
+    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) {
+      showToast('Gyroscope is not supported on this device/browser.');
+      return;
+    }
+
+    // iOS 13+ Safari requires explicit user-gesture permission prompt
+    const DOE = window.DeviceOrientationEvent as unknown as IOSDeviceOrientationEvent;
+    if (typeof DOE.requestPermission === 'function') {
+      try {
+        const res = await DOE.requestPermission();
+        if (res === 'granted') {
+          setGyroEnabled(true);
+        } else {
+          showToast('Motion permission denied — enable Motion & Orientation in Safari settings.');
+        }
+      } catch {
+        showToast('Could not activate gyroscope permission.');
+      }
+      return;
+    }
+
+    // Android & browsers without explicit permission API
+    setGyroEnabled(true);
+  };
 
   const handleTeleport = (idx: number) => {
     const z = ZONE_TELEPORTS[idx];
@@ -93,6 +134,24 @@ export default function Navbar() {
               </>
             )}
           </button>
+
+          {/* Mobile / Device Gyroscope POV Toggle */}
+          {viewMode === 'play' && (
+            <button
+              type="button"
+              onClick={handleToggleGyro}
+              title="Toggle Gyroscope Camera Movement"
+              aria-label={gyroEnabled ? 'Disable gyroscope camera' : 'Enable gyroscope camera'}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium tracking-[0.05em] transition duration-200 ${
+                gyroEnabled
+                  ? 'border-crimson/70 bg-crimson/90 text-white shadow-[0_0_20px_rgba(225,29,46,0.4)]'
+                  : 'border-white/10 bg-white/[0.04] text-zinc-300 hover:border-white/25 hover:bg-white/[0.1] hover:text-white'
+              }`}
+            >
+              <Compass className={`h-3.5 w-3.5 ${gyroEnabled ? 'animate-spin' : ''}`} style={{ animationDuration: '6s' }} />
+              <span className="hidden sm:inline">Gyro</span>
+            </button>
+          )}
 
           {viewMode === 'play' && (
             <button
