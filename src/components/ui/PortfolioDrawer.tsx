@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
@@ -31,7 +32,7 @@ export default function PortfolioDrawer() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 16 }}
           transition={{ duration: 0.28 }}
-          className="fixed inset-0 z-30 overflow-y-auto bg-[#060608]/92 pt-28 pb-20 backdrop-blur-2xl"
+          className="fixed inset-0 z-30 overflow-y-auto bg-[#060608]/96 pt-28 pb-20 backdrop-blur-2xl"
         >
           <div className="mx-auto max-w-6xl space-y-14 px-5 md:px-8">
             {/* Header Banner */}
@@ -43,37 +44,44 @@ export default function PortfolioDrawer() {
                   alt="RenderX Visuals"
                   className="h-12 w-auto object-contain mix-blend-screen md:h-14"
                 />
-                <div className="mt-2 font-mono text-xs uppercase tracking-[0.22em] text-crimson">
-                  {STUDIO_INFO.location} · Quick Portfolio Overview
+                <div className="mt-2 font-mono text-xs uppercase tracking-[0.22em] text-crimson-text">
+                  Quick Sanctuary Reel Overview
                 </div>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-zinc-400 md:text-base">
                   {STUDIO_INFO.subtagline}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2.5">
+                <Link
+                  href="/portfolio"
+                  className="inline-flex items-center gap-2 rounded-full border border-ivory/40 bg-ivory/10 px-5 py-2.5 text-xs font-semibold text-ivory transition hover:bg-ivory hover:text-obsidian"
+                >
+                  Full Archive Page
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
                 <a
                   href={PORTFOLIO_DRIVE_URL}
                   target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-void px-5 py-2.5 text-xs font-semibold text-white transition hover:border-crimson/60 hover:bg-burgundy/30"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-void px-5 py-2.5 text-xs font-semibold text-white transition hover:border-crimson/60 hover:bg-crimson/20"
                 >
-                  <FolderOpen className="h-4 w-4 text-crimson" />
+                  <FolderOpen className="h-4 w-4 text-crimson-text" aria-hidden="true" />
                   Open Full Drive
                 </a>
                 <button
                   type="button"
                   onClick={() => setViewMode('play')}
-                  className="inline-flex items-center gap-2 rounded-full bg-crimson px-5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-burgundy/50 transition hover:scale-105 hover:bg-white hover:text-obsidian"
+                  className="inline-flex items-center gap-2 rounded-full bg-crimson px-5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-burgundy/50 transition hover:bg-ivory hover:text-obsidian"
                 >
-                  <Gamepad2 className="h-4 w-4" />
-                  Back to 3D Soundstage
+                  <Gamepad2 className="h-4 w-4" aria-hidden="true" />
+                  Back to 3D Sanctuary
                 </button>
               </div>
             </div>
 
             {/* Featured Reels (real embedded Drive video players!) */}
             <section>
-              <div className="font-mono text-xs uppercase tracking-[0.22em] text-cyber">
+              <div className="font-mono text-xs uppercase tracking-[0.22em] text-ivory">
                 01 · Featured Reels
               </div>
               <h2 className="mt-2 font-display text-2xl font-bold text-white md:text-3xl">
@@ -133,7 +141,7 @@ export default function PortfolioDrawer() {
 
             {/* Complete Google Drive Vault Categories */}
             <section>
-              <div className="font-mono text-xs uppercase tracking-[0.22em] text-cyber">
+              <div className="font-mono text-xs uppercase tracking-[0.22em] text-ivory">
                 02 · Google Drive Vault
               </div>
               <h2 className="mt-2 font-display text-2xl font-bold text-white md:text-3xl">
@@ -145,8 +153,8 @@ export default function PortfolioDrawer() {
                     key={cat.title}
                     href={cat.folderUrl}
                     target="_blank"
-                    rel="noreferrer"
-                    className="group rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.06]"
+                    rel="noopener noreferrer"
+                    className="group rounded-2xl border border-white/10 bg-void p-5 transition hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.06]"
                   >
                     <div className="flex items-center justify-between">
                       <span
@@ -163,6 +171,11 @@ export default function PortfolioDrawer() {
                     <p className="mt-2 text-xs leading-relaxed text-slate-400">
                       {cat.highlights.join(' · ')}
                     </p>
+                    {cat.note && (
+                      <p className="mt-2.5 border-t border-white/10 pt-2 text-[11px] leading-relaxed text-zinc-400">
+                        {cat.note}
+                      </p>
+                    )}
                   </a>
                 ))}
               </div>
@@ -170,7 +183,7 @@ export default function PortfolioDrawer() {
 
             {/* Capabilities */}
             <section>
-              <div className="font-mono text-xs uppercase tracking-[0.22em] text-cyber">
+              <div className="font-mono text-xs uppercase tracking-[0.22em] text-ivory">
                 03 · Capabilities
               </div>
               <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -179,10 +192,7 @@ export default function PortfolioDrawer() {
                     key={svc.id}
                     className="rounded-2xl border border-white/10 bg-void/70 p-6"
                   >
-                    <div
-                      className="font-mono text-[11px] uppercase tracking-[0.18em]"
-                      style={{ color: svc.accent }}
-                    >
+                    <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-crimson-text">
                       {svc.index} · {svc.title}
                     </div>
                     <p className="mt-2 text-sm text-slate-300">{svc.description}</p>
@@ -205,27 +215,30 @@ export default function PortfolioDrawer() {
             <section className="rounded-3xl border border-zinc-800 bg-gradient-to-br from-burgundy/35 via-void to-obsidian p-7 md:p-9">
               <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
                 <div>
-                  <div className="font-mono text-xs uppercase tracking-[0.22em] text-cyber">
+                  <div className="font-mono text-xs uppercase tracking-[0.22em] text-ivory">
                     04 · Contact
                   </div>
                   <h2 className="mt-2 font-display text-2xl font-bold text-white md:text-3xl">
-                    Ready to launch your next visual drop?
+                    {STUDIO_INFO.closingCta}
                   </h2>
-                  <div className="mt-3 flex flex-wrap gap-4 text-sm text-slate-200">
+                  <div className="mt-3 flex flex-wrap gap-4 text-sm text-zinc-200">
                     <a
                       href={`mailto:${STUDIO_INFO.email}`}
-                      className="inline-flex items-center gap-2 hover:text-cyber"
+                      className="inline-flex items-center gap-2 hover:text-ivory"
                     >
-                      <Mail className="h-4 w-4 text-cyber" />
+                      <Mail className="h-4 w-4 text-crimson-text" aria-hidden="true" />
                       {STUDIO_INFO.email}
                     </a>
-                    <a
-                      href={`tel:${STUDIO_INFO.phone}`}
-                      className="inline-flex items-center gap-2 hover:text-cyber"
-                    >
-                      <Phone className="h-4 w-4 text-cyber" />
-                      {STUDIO_INFO.phone}
-                    </a>
+                    {STUDIO_INFO.phoneLinks.map((phone) => (
+                      <a
+                        key={phone.tel}
+                        href={`tel:${phone.tel}`}
+                        className="inline-flex items-center gap-2 tabular-nums hover:text-ivory"
+                      >
+                        <Phone className="h-4 w-4 text-crimson-text" aria-hidden="true" />
+                        {phone.display}
+                      </a>
+                    ))}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -234,11 +247,11 @@ export default function PortfolioDrawer() {
                       key={s.label}
                       href={s.href}
                       target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-obsidian transition hover:bg-cyber hover:text-white"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-obsidian transition hover:bg-ivory hover:text-obsidian"
                     >
                       {s.label}
-                      <ArrowUpRight className="h-3.5 w-3.5" />
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </a>
                   ))}
                 </div>

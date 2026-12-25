@@ -143,7 +143,7 @@ export default function Collectibles() {
         >
           {/* Floating cinema frame diamond / film gate */}
           <mesh>
-            <octahedronGeometry args={[0.42, 0]} />
+            <octahedronGeometry args={[0.16, 0]} />
             <meshStandardMaterial
               color={frame.color}
               emissive={frame.color}
@@ -154,13 +154,20 @@ export default function Collectibles() {
             />
           </mesh>
           <mesh>
-            <torusGeometry args={[0.68, 0.045, 10, 24]} />
+            <torusGeometry args={[0.235, 0.015, 6, 24]} />
             <meshBasicMaterial color={frame.color} transparent opacity={0.85} />
           </mesh>
           {/* Ground halo shadow */}
-          <mesh position={[0, -frame.position[1] + 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.42, 0.65, 24]} />
-            <meshBasicMaterial color={frame.color} transparent opacity={0.35} depthWrite={false} />
+          <mesh position={[0, -frame.position[1] + 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.16, 0.21, 24]} />
+            <meshBasicMaterial
+              color={frame.color}
+              transparent
+              opacity={0.32}
+              depthWrite={false}
+              polygonOffset
+              polygonOffsetFactor={-4}
+            />
           </mesh>
         </group>
       ))}

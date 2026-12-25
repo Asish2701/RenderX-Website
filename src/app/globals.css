@@ -7,9 +7,12 @@
   --rx-bg: #050505;
   --rx-surface: #111114;
   --rx-fg: #ffffff;
-  --rx-ivory: #efe0c9;
+  --rx-ivory: #f8e3c7;
+  --rx-cream: #fbe7cc;
+  --rx-ink: #231f20;
   --rx-muted: #a1a1aa;
   --rx-accent: #e11d2e;
+  --rx-accent-text: #f87171;
   --rx-glow: #7f1d1d;
   --rx-border: rgba(255, 255, 255, 0.09);
 }
@@ -18,11 +21,48 @@ html,
 body {
   background-color: var(--rx-bg);
   color: var(--rx-fg);
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scoped strictly to /sanctuary while the fullscreen 3D canvas is mounted */
+html.rx-sanctuary-lock,
+body.rx-sanctuary-lock {
   overflow: hidden;
   overscroll-behavior: none;
   scroll-behavior: auto;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  height: 100%;
+}
+
+/* Accessible visible keyboard focus indicators */
+:focus-visible {
+  outline: 2px solid var(--rx-ivory);
+  outline-offset: 2px;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--rx-ivory);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 ::selection {
@@ -32,10 +72,10 @@ body {
 
 /* Subtle luxury glass specular hairline helper */
 .rx-glass {
-  background: linear-gradient(180deg, rgba(20, 20, 24, 0.66) 0%, rgba(8, 8, 11, 0.72) 100%);
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(20, 20, 24, 0.72) 0%, rgba(8, 8, 11, 0.8) 100%);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -44,7 +84,7 @@ body {
 /* Lighter compositor layer on mobile to prevent WebGL + backdrop-blur flickering */
 @media (max-width: 899px), (pointer: coarse) {
   .rx-glass {
-    background: rgba(10, 10, 13, 0.84);
+    background: rgba(10, 10, 13, 0.88);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
@@ -55,21 +95,31 @@ body {
   }
 }
 
-/* Subtle 35mm cinema film-grain overlay (desktop) */
+/* Static film-grain disabled on web routes to avoid full-viewport feTurbulence CPU rasterization stalls */
 .rx-grain {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  opacity: 0.032;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  mix-blend-mode: overlay;
+  display: none;
+}
+
+/* Visually hide scrollbar on horizontal mobile filter bars while keeping swipe/scroll accessible */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Editorial ambient crimson glow (CSS-only, zero GPU WebGL cost) */
+.rx-hero-glow {
+  background:
+    radial-gradient(62% 55% at 78% 18%, rgba(127, 29, 29, 0.28) 0%, rgba(127, 29, 29, 0) 70%),
+    radial-gradient(45% 40% at 15% 8%, rgba(248, 227, 199, 0.06) 0%, rgba(248, 227, 199, 0) 72%);
 }
 
 /* Refined minimal scrollbar */
 ::-webkit-scrollbar {
-  width: 5px;
+  width: 6px;
 }
 
 ::-webkit-scrollbar-track {
