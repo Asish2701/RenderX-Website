@@ -37,7 +37,7 @@ export default function StudioSection() {
               Production &amp; Interactive Pipeline
             </span>
             <div className="mt-3.5 flex flex-wrap gap-2">
-              {STUDIO_INFO.creativeStack.map((tool) => (
+              {STUDIO_INFO.creativeStack.verifiedProductionTools.map((tool) => (
                 <span
                   key={tool}
                   className="rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 font-mono text-xs text-slate-200"

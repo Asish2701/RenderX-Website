@@ -3,60 +3,49 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import {
-  BOOST_STRIPS,
-  CORRIDOR_HALF_L,
-  CORRIDOR_HALF_W,
-  DRONE_BASE_Y,
-  INTERACTIVE_PADS,
-} from '@/lib/worldLayout';
+import { BOOST_STRIPS, CORRIDOR_HALF_L, CORRIDOR_HALF_W, INTERACTIVE_PADS } from '@/lib/worldLayout';
 import { useSceneStore } from '@/store/useSceneStore';
 import { sound } from '@/lib/sound';
 import { queueParticleBurst, worldRuntime } from './WorldState';
+import { walk, blocked } from '@/lib/garden';
+import { car, besideCar, exitPosition, drive, resetCar } from '@/lib/garden';
+import PlayerCharacter from './PlayerCharacter';
 
 const _fwd = new THREE.Vector3();
 const _right = new THREE.Vector3();
-const _dir = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _camGoal = new THREE.Vector3();
 const _lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-
-// Wide sculptural ducted quadcopter rotor pod positions matching drone reference!
-const DUCTS: Array<{ x: number; z: number; rimColor: string; outerArc: string }> = [
-  { x: -1.12, z: -0.92, rimColor: '#FFFFFF', outerArc: '#E11D2E' }, // Front-Left
-  { x: 1.12, z: -0.92, rimColor: '#FFFFFF', outerArc: '#E11D2E' },  // Front-Right
-  { x: -1.12, z: 0.92, rimColor: '#E11D2E', outerArc: '#FFFFFF' },  // Rear-Left
-  { x: 1.12, z: 0.92, rimColor: '#E11D2E', outerArc: '#FFFFFF' },   // Rear-Right
-];
-
-export default function CinemaDrone() {
+const _lookDir = new THREE.Vector3();
+const _freeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+export default function CinemaDrone({ reducedMotion = false }: { reducedMotion?: boolean }) {
   const { camera, gl } = useThree();
-  const droneRef = useRef<THREE.Group>(null);
-  const rotorRefs = useRef<(THREE.Group | null)[]>([]);
+  const playerRef = useRef<THREE.Group>(null);
   const pulseRingRef = useRef<THREE.Mesh>(null);
   const waypointRef = useRef<THREE.Group>(null);
-  const coreRingRef = useRef<THREE.Mesh>(null);
-  const trailRef = useRef<THREE.Mesh>(null);
 
-  const visualMode = useSceneStore((s) => s.visualMode);
   const gyroEnabled = useSceneStore((s) => s.gyroEnabled);
   const lastTelemetryRef = useRef(0);
   const boostCooldownRef = useRef(0);
 
   // Smooth Cursor-Driven & Gyroscope POV state
   const targetYawRef = useRef(0);
-  const targetPitchRef = useRef(-0.22);
+  const targetPitchRef = useRef(-0.13);
   const currentYawRef = useRef(0);
-  const currentPitchRef = useRef(-0.22);
-  const zoomDistRef = useRef(9.2);
+  const currentPitchRef = useRef(-0.13);
+  const zoomDistRef = useRef(5.1);
+  const followDistance = useRef(5.1);
+  const focus = useRef(new THREE.Vector3(0, 1.02, 20.5));
   const pointerLockedRef = useRef(false);
-  const freeCamPosRef = useRef(new THREE.Vector3(0, 3.3, 44.5));
+  const freeCamPosRef = useRef(new THREE.Vector3(0, 3.3, 27.2));
   const lastModeRef = useRef<'follow' | 'free'>('follow');
   const gyroBaseRef = useRef<{ alpha: number; beta: number; gamma: number } | null>(null);
   const gyroMoveRef = useRef({ fwd: 0, right: 0 });
+  const groundYRef = useRef(0);
 
   useEffect(() => {
-    worldRuntime.dronePos.set(0, DRONE_BASE_Y, 35.5);
+    resetCar();
+    worldRuntime.dronePos.set(0, 0, 20.5);
     worldRuntime.droneYaw = 0;
   }, []);
 
@@ -125,20 +114,19 @@ export default function CinemaDrone() {
 
       // 4. Subtle pitch tilt feedback following your tilt so flying feels alive
       if (store.cameraMode === 'free') {
-        targetPitchRef.current = THREE.MathUtils.clamp(
-          THREE.MathUtils.degToRad(dBeta * 0.65),
-          -1.05,
-          1.05
-        );
+        targetPitchRef.current = THREE.MathUtils.clamp(THREE.MathUtils.degToRad(dBeta * 0.65), -1.05, 1.05);
       } else {
         targetPitchRef.current = THREE.MathUtils.clamp(
           -0.22 + THREE.MathUtils.degToRad(dBeta * 0.38),
           -0.85,
-          0.25
+          0.25,
         );
       }
 
-      if (!store.hasEntered && (Math.abs(gyroMoveRef.current.fwd) > 0.1 || Math.abs(gyroMoveRef.current.right) > 0.1)) {
+      if (
+        !store.hasEntered &&
+        (Math.abs(gyroMoveRef.current.fwd) > 0.1 || Math.abs(gyroMoveRef.current.right) > 0.1)
+      ) {
         store.setHasEntered(true);
       }
       if (Math.abs(gyroMoveRef.current.fwd) > 0.05 || Math.abs(gyroMoveRef.current.right) > 0.05) {
@@ -161,7 +149,7 @@ export default function CinemaDrone() {
 
     const onMouseMove = (e: MouseEvent) => {
       const store = useSceneStore.getState();
-      if (store.gyroEnabled) return;
+      if (store.gyroEnabled || store.mapOpen || store.menuOpen) return;
       if (store.viewMode === 'portfolio') return;
       if (
         store.selectedProjectId ||
@@ -179,19 +167,20 @@ export default function CinemaDrone() {
         targetPitchRef.current = THREE.MathUtils.clamp(
           targetPitchRef.current - e.movementY * sensitivity,
           -1.15,
-          1.15
+          1.15,
         );
       } else {
         // Immediate smooth POV rotation just from moving your cursor (no click/drag needed!)
         const nx = (e.clientX / window.innerWidth) * 2 - 1; // -1..1
         const ny = (e.clientY / window.innerHeight) * 2 - 1; // -1..1
-        // Full 360° yaw sweep (-PI..+PI) & comfortable vertical pitch
-        targetYawRef.current = -nx * Math.PI * 0.92;
+        // Gentle centre response, with the entire orbit still accessible at the edges.
+        const sweep = store.cameraMode === 'free' ? nx : nx * (0.16 + 0.84 * nx ** 4);
+        targetYawRef.current = -sweep * Math.PI * 0.92;
         if (store.cameraMode === 'free') {
           targetPitchRef.current = THREE.MathUtils.clamp(-ny * 0.95, -1.25, 1.25);
         } else {
           // In follow mode, map cursor Y between low heroic sky-view & high top-down overview
-          targetPitchRef.current = THREE.MathUtils.clamp(-0.22 - ny * 0.58, -1.02, 0.36);
+          targetPitchRef.current = THREE.MathUtils.clamp(-0.13 - ny * 0.48, -1.04, 0.1);
         }
       }
     };
@@ -200,6 +189,8 @@ export default function CinemaDrone() {
       const store = useSceneStore.getState();
       if (store.viewMode === 'portfolio') return;
       if (
+        store.menuOpen ||
+        store.mapOpen ||
         store.selectedProjectId ||
         store.selectedServiceIndex !== null ||
         store.studioOpen ||
@@ -207,11 +198,7 @@ export default function CinemaDrone() {
       ) {
         return;
       }
-      zoomDistRef.current = THREE.MathUtils.clamp(
-        zoomDistRef.current + e.deltaY * 0.012,
-        4.2,
-        28
-      );
+      zoomDistRef.current = THREE.MathUtils.clamp(zoomDistRef.current + e.deltaY * 0.012, 2.8, 30);
     };
 
     const onPointerLockChange = () => {
@@ -252,8 +239,17 @@ export default function CinemaDrone() {
       const store = useSceneStore.getState();
 
       if (e.code === 'Escape') {
-        if (store.selectedProjectId || store.selectedServiceIndex !== null || store.studioOpen || store.contactOpen) {
+        if (
+          store.selectedProjectId ||
+          store.selectedServiceIndex !== null ||
+          store.studioOpen ||
+          store.contactOpen
+        ) {
           store.closeAllOverlays();
+        } else if (store.menuOpen) {
+          store.setMenuOpen(false);
+        } else if (store.mapOpen) {
+          store.setMapOpen(false);
         } else if (store.viewMode === 'portfolio') {
           store.setViewMode('play');
         }
@@ -265,6 +261,16 @@ export default function CinemaDrone() {
         return;
       }
 
+      if (e.code === 'KeyF' && !e.repeat) {
+        worldRuntime.requestCar = true;
+        return;
+      }
+      if (car.driving && e.code === 'Space') {
+        worldRuntime.brake = true;
+        e.preventDefault();
+        return;
+      }
+      if (car.driving && e.code === 'KeyC') return;
       if (e.code === 'KeyC') {
         if (!store.hasEntered) store.setHasEntered(true);
         store.toggleCameraMode();
@@ -273,7 +279,9 @@ export default function CinemaDrone() {
 
       if (
         !store.hasEntered &&
-        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)
+        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(
+          e.code,
+        )
       ) {
         store.setHasEntered(true);
       }
@@ -292,6 +300,7 @@ export default function CinemaDrone() {
       }
 
       if (e.code === 'KeyR' && !modalOpen) {
+        worldRuntime.requestRespawn = true;
         store.triggerReset();
         return;
       }
@@ -349,6 +358,7 @@ export default function CinemaDrone() {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') worldRuntime.brake = false;
       switch (e.code) {
         case 'KeyW':
         case 'ArrowUp':
@@ -382,6 +392,9 @@ export default function CinemaDrone() {
     };
 
     const onBlur = () => {
+      worldRuntime.brake = false;
+      worldRuntime.touchInput.x = worldRuntime.touchInput.y = 0;
+      car.speed = 0;
       worldRuntime.keys.forward = false;
       worldRuntime.keys.backward = false;
       worldRuntime.keys.left = false;
@@ -405,6 +418,12 @@ export default function CinemaDrone() {
     const dt = Math.min(rawDelta, 0.05);
     const t = state.clock.getElapsedTime();
     const store = useSceneStore.getState();
+    if (worldRuntime.snapCamera) {
+      currentYawRef.current = targetYawRef.current = worldRuntime.droneYaw;
+      const pagodaView = Math.abs(worldRuntime.dronePos.z + 70) < 0.1;
+      currentPitchRef.current = targetPitchRef.current = pagodaView ? 0.08 : -0.13;
+      zoomDistRef.current = followDistance.current = pagodaView ? 6.8 : 5.1;
+    }
 
     const inputPaused =
       store.viewMode === 'portfolio' ||
@@ -420,17 +439,23 @@ export default function CinemaDrone() {
     lastModeRef.current = store.cameraMode;
 
     // Smoothly damp cursor-driven POV yaw & pitch
-    const lookLerp = Math.min(1, dt * (pointerLockedRef.current ? 18 : 7.5));
-    currentYawRef.current = THREE.MathUtils.lerp(
-      currentYawRef.current,
-      targetYawRef.current,
-      lookLerp
-    );
-    currentPitchRef.current = THREE.MathUtils.lerp(
-      currentPitchRef.current,
-      targetPitchRef.current,
-      lookLerp
-    );
+    const lookLerp = 1 - Math.exp(-dt * (pointerLockedRef.current ? 22 : 10));
+    currentYawRef.current = THREE.MathUtils.lerp(currentYawRef.current, targetYawRef.current, lookLerp);
+    currentPitchRef.current = THREE.MathUtils.lerp(currentPitchRef.current, targetPitchRef.current, lookLerp);
+
+    // Handle Respawn request from Menu ("I'm stuck! Respawn")
+    if (worldRuntime.requestRespawn) {
+      resetCar();
+      worldRuntime.requestRespawn = false;
+      worldRuntime.dronePos.set(0, groundYRef.current + 0.02, 20.5);
+      worldRuntime.droneVel.set(0, 0, 0);
+      worldRuntime.droneYaw = 0;
+      targetYawRef.current = 0;
+      targetPitchRef.current = -0.13;
+      worldRuntime.teleportTarget = null;
+      worldRuntime.waypoint = null;
+      worldRuntime.snapCamera = true;
+    }
 
     // 1. Camera-Flash Shockwave Pulse
     if (worldRuntime.requestPulse) {
@@ -443,10 +468,10 @@ export default function CinemaDrone() {
       sound.playPulse();
       queueParticleBurst(
         worldRuntime.dronePos.x,
-        worldRuntime.dronePos.y,
+        worldRuntime.dronePos.y + 1.0,
         worldRuntime.dronePos.z,
         '#E11D2E',
-        28
+        28,
       );
     }
 
@@ -456,6 +481,83 @@ export default function CinemaDrone() {
       if (worldRuntime.pulse.radius >= worldRuntime.pulse.maxRadius) {
         worldRuntime.pulse.active = false;
       }
+    }
+
+    if (worldRuntime.requestCar) {
+      worldRuntime.requestCar = false;
+      if (!inputPaused && !store.menuOpen && !store.mapOpen) {
+        if (car.driving) {
+          const exit = exitPosition();
+          if (exit) {
+            car.speed = car.steer = 0;
+            car.driving = false;
+            worldRuntime.dronePos.set(exit.x, 0, exit.z);
+            worldRuntime.droneYaw = car.yaw + Math.PI;
+            currentYawRef.current = targetYawRef.current = worldRuntime.droneYaw;
+            currentPitchRef.current = targetPitchRef.current = -0.13;
+            worldRuntime.snapCamera = true;
+          } else store.showToast('No room to exit. Move the car first.');
+        } else if (besideCar(worldRuntime.dronePos.x, worldRuntime.dronePos.z)) {
+          car.driving = true;
+          store.setHasEntered(true);
+          store.setCameraMode('follow');
+          store.setActivePad(null);
+          sound.unlock();
+          sound.playBoost();
+          worldRuntime.snapCamera = true;
+        }
+        worldRuntime.droneVel.set(0, 0, 0);
+        worldRuntime.waypoint = worldRuntime.teleportTarget = null;
+        worldRuntime.touchInput.x = worldRuntime.touchInput.y = 0;
+        worldRuntime.brake = false;
+      }
+    }
+    if (car.driving) {
+      if (playerRef.current) playerRef.current.visible = false;
+      if (waypointRef.current) waypointRef.current.visible = false;
+      if (pulseRingRef.current) pulseRingRef.current.visible = false;
+      worldRuntime.waypoint = worldRuntime.teleportTarget = null;
+      const keys = worldRuntime.keys;
+      const paused = inputPaused || store.menuOpen || store.mapOpen || document.hidden;
+      if (paused) {
+        car.speed = 0;
+      } else {
+        const throttle = THREE.MathUtils.clamp(
+          +keys.forward - +keys.backward + worldRuntime.touchInput.y,
+          -1,
+          1,
+        );
+        const turn = THREE.MathUtils.clamp(+keys.left - +keys.right - worldRuntime.touchInput.x, -1, 1);
+        const impact = drive(dt, throttle, turn, worldRuntime.brake, keys.boost);
+        if (impact > 2) sound.playBonk(Math.min(1, impact / 14));
+      }
+      const f = Math.sin(car.yaw),
+        g = Math.cos(car.yaw);
+      worldRuntime.dronePos.set(car.x, 0, car.z);
+      worldRuntime.droneYaw = car.yaw + Math.PI;
+      worldRuntime.droneSpeed = Math.abs(car.speed);
+      worldRuntime.droneVel.set(f * car.speed, 0, g * car.speed);
+      const trail = 7 + (reducedMotion ? 0 : Math.abs(car.speed) * 0.05);
+      _camGoal.set(car.x - f * trail, 3.14, car.z - g * trail);
+      camera.position.lerp(_camGoal, worldRuntime.snapCamera ? 1 : 1 - Math.exp(-8 * dt));
+      worldRuntime.snapCamera = false;
+      // Shorten the chase arm if it would pass through a structure.
+      const dx = camera.position.x - car.x,
+        dz = camera.position.z - car.z;
+      for (let i = 1; i <= 60; i++) {
+        const a = i / 60;
+        if (blocked(car.x + dx * a, car.z + dz * a, 0.16, 1.3 + 1.84 * a, true)) {
+          const safe = Math.max(0, a - 0.04);
+          camera.position.set(car.x + dx * safe, 1.3 + 1.84 * safe, car.z + dz * safe);
+          break;
+        }
+      }
+      camera.lookAt(car.x + f * 1.6, 0.64, car.z + g * 1.6);
+      if (t - lastTelemetryRef.current > 0.08) {
+        lastTelemetryRef.current = t;
+        store.setDroneTelemetry({ x: car.x, z: car.z, yaw: worldRuntime.droneYaw, speed: car.speed });
+      }
+      return;
     }
 
     // Derive horizontal forward & right vectors directly from current POV yaw
@@ -476,17 +578,24 @@ export default function CinemaDrone() {
       const upAmt = (k.up ? 1 : 0) - (k.down ? 1 : 0);
       const flySpd = k.boost ? 28 : 15;
 
-      // Full 3D look direction for intuitive W/S flight
-      const lookDir = new THREE.Vector3(0, 0, -1).applyEuler(
-        new THREE.Euler(currentPitchRef.current, currentYawRef.current, 0, 'YXZ')
-      );
-      if (fwdAmt !== 0) freeCamPosRef.current.addScaledVector(lookDir, fwdAmt * flySpd * dt);
+      // Full 3D look direction for intuitive W/S flight (reuses hoisted objects — zero GC!)
+      _freeEuler.set(currentPitchRef.current, currentYawRef.current, 0, 'YXZ');
+      _lookDir.set(0, 0, -1).applyEuler(_freeEuler);
+      if (fwdAmt !== 0) freeCamPosRef.current.addScaledVector(_lookDir, fwdAmt * flySpd * dt);
       if (rightAmt !== 0) freeCamPosRef.current.addScaledVector(_right, rightAmt * flySpd * dt);
       if (upAmt !== 0) freeCamPosRef.current.y += upAmt * flySpd * 0.72 * dt;
 
-      freeCamPosRef.current.x = THREE.MathUtils.clamp(freeCamPosRef.current.x, -CORRIDOR_HALF_W + 1.4, CORRIDOR_HALF_W - 1.4);
-      freeCamPosRef.current.y = THREE.MathUtils.clamp(freeCamPosRef.current.y, 0.7, 7.6);
-      freeCamPosRef.current.z = THREE.MathUtils.clamp(freeCamPosRef.current.z, -CORRIDOR_HALF_L + 1.6, CORRIDOR_HALF_L - 1.6);
+      freeCamPosRef.current.x = THREE.MathUtils.clamp(
+        freeCamPosRef.current.x,
+        -CORRIDOR_HALF_W + 2,
+        CORRIDOR_HALF_W - 2,
+      );
+      freeCamPosRef.current.y = THREE.MathUtils.clamp(freeCamPosRef.current.y, 1.0, 28);
+      freeCamPosRef.current.z = THREE.MathUtils.clamp(
+        freeCamPosRef.current.z,
+        -CORRIDOR_HALF_L + 2,
+        CORRIDOR_HALF_L - 2,
+      );
       worldRuntime.isBoosting = false;
     } else if (!inputPaused) {
       // Camera-relative drone flight (keyboard + touch D-pad + gyro tilt-to-fly!)
@@ -515,7 +624,7 @@ export default function CinemaDrone() {
         const dx = worldRuntime.waypoint.x - worldRuntime.dronePos.x;
         const dz = worldRuntime.waypoint.y - worldRuntime.dronePos.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.7 && worldRuntime.waypointActiveTime < 7) {
+        if (dist > 0.7 && worldRuntime.waypointActiveTime < 180) {
           const slowFactor = Math.min(1, dist / 2.6);
           moveX = (dx / dist) * slowFactor;
           moveZ = (dz / dist) * slowFactor;
@@ -532,19 +641,28 @@ export default function CinemaDrone() {
     }
 
     const wantsBoost =
-      !inputPaused && !isFreeCam && (worldRuntime.keys.boost || worldRuntime.touchInput.boost) && inputMag > 0.1;
+      !inputPaused &&
+      !isFreeCam &&
+      (worldRuntime.keys.boost || worldRuntime.touchInput.boost) &&
+      inputMag > 0.1;
     if (wantsBoost && !worldRuntime.isBoosting) sound.playBoost();
     worldRuntime.isBoosting = wantsBoost || worldRuntime.boostTimer > 0;
     if (worldRuntime.boostTimer > 0) worldRuntime.boostTimer -= dt;
 
-    const accel = worldRuntime.isBoosting ? 50 : 32;
-    const maxSpeed = worldRuntime.isBoosting ? 21 : 12.6;
-    const damping = inputMag > 0.05 ? 3.0 : 4.8;
+    const maxSpeed = worldRuntime.isBoosting ? 5.8 : 2.15;
+    const targetVx = moveX * maxSpeed;
+    const targetVz = moveZ * maxSpeed;
+    const responseLambda = inputMag > 0.05 ? (worldRuntime.isBoosting ? 10.5 : 12.0) : 14.5;
+    const blend = 1 - Math.exp(-responseLambda * dt);
 
-    worldRuntime.droneVel.x += moveX * accel * dt;
-    worldRuntime.droneVel.z += moveZ * accel * dt;
-    worldRuntime.droneVel.x *= Math.exp(-damping * dt);
-    worldRuntime.droneVel.z *= Math.exp(-damping * dt);
+    worldRuntime.droneVel.x = THREE.MathUtils.lerp(worldRuntime.droneVel.x, targetVx, blend);
+    worldRuntime.droneVel.z = THREE.MathUtils.lerp(worldRuntime.droneVel.z, targetVz, blend);
+
+    // Cleanly snap microscopic residual drift to true zero when idle
+    if (inputMag <= 0.01 && Math.hypot(worldRuntime.droneVel.x, worldRuntime.droneVel.z) < 0.06) {
+      worldRuntime.droneVel.x = 0;
+      worldRuntime.droneVel.z = 0;
+    }
 
     const speed = Math.hypot(worldRuntime.droneVel.x, worldRuntime.droneVel.z);
     if (speed > maxSpeed) {
@@ -573,11 +691,18 @@ export default function CinemaDrone() {
       }
     }
 
-    // Integrate drone & boundary bounce
-    worldRuntime.dronePos.x += worldRuntime.droneVel.x * dt;
-    worldRuntime.dronePos.z += worldRuntime.droneVel.z * dt;
-    worldRuntime.dronePos.y =
-      DRONE_BASE_Y + Math.sin(t * 2.8) * 0.14 + (worldRuntime.isBoosting ? 0.22 : 0);
+    const p = worldRuntime.dronePos;
+    const ox = p.x,
+      oz = p.z;
+    walk(p, worldRuntime.droneVel.x * dt, worldRuntime.droneVel.z * dt);
+    p.y = 0;
+    if (p.x === ox) worldRuntime.droneVel.x = 0;
+    if (p.z === oz) worldRuntime.droneVel.z = 0;
+    worldRuntime.droneSpeed = Math.hypot(worldRuntime.droneVel.x, worldRuntime.droneVel.z);
+    if (inputMag > 0.05 && worldRuntime.droneSpeed < 0.001) {
+      worldRuntime.waypoint = null;
+      worldRuntime.teleportTarget = null;
+    }
 
     const limitX = CORRIDOR_HALF_W - 2.1;
     const limitZ = CORRIDOR_HALF_L - 2.4;
@@ -594,57 +719,36 @@ export default function CinemaDrone() {
       sound.playBonk(0.45);
     }
 
-    // Smooth drone yaw
-    if (worldRuntime.droneSpeed > 0.45) {
+    // Smooth, natural shortest-angle character rotation toward movement direction
+    if (worldRuntime.droneSpeed > 0.28) {
       const targetYaw = Math.atan2(-worldRuntime.droneVel.x, -worldRuntime.droneVel.z);
       let diff = targetYaw - worldRuntime.droneYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      worldRuntime.droneYaw += diff * Math.min(1, dt * 8.5);
+      const turnLambda = worldRuntime.isBoosting ? 12.5 : 10.5;
+      worldRuntime.droneYaw += diff * (1 - Math.exp(-turnLambda * dt));
     } else if (worldRuntime.teleportTarget?.yaw !== undefined) {
       let diff = worldRuntime.teleportTarget.yaw - worldRuntime.droneYaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      worldRuntime.droneYaw += diff * Math.min(1, dt * 6);
+      worldRuntime.droneYaw += diff * (1 - Math.exp(-7 * dt));
     }
 
-    // Visual banking & rotor spin
-    if (droneRef.current) {
-      droneRef.current.position.copy(worldRuntime.dronePos);
-      droneRef.current.rotation.y = worldRuntime.droneYaw;
-      _dir.set(-Math.sin(worldRuntime.droneYaw), 0, -Math.cos(worldRuntime.droneYaw));
-      const fwdSpd = worldRuntime.droneVel.x * _dir.x + worldRuntime.droneVel.z * _dir.z;
-      const sideSpd = worldRuntime.droneVel.x * -_dir.z + worldRuntime.droneVel.z * _dir.x;
-      droneRef.current.rotation.x = THREE.MathUtils.lerp(
-        droneRef.current.rotation.x,
-        -fwdSpd * 0.024,
-        Math.min(1, dt * 9)
-      );
-      droneRef.current.rotation.z = THREE.MathUtils.lerp(
-        droneRef.current.rotation.z,
-        -sideSpd * 0.032,
-        Math.min(1, dt * 9)
-      );
-    }
-
-    rotorRefs.current.forEach((rotor, idx) => {
-      if (rotor) {
-        rotor.rotation.y += dt * (worldRuntime.isBoosting ? 38 : 20) * (idx % 2 === 0 ? 1 : -1);
-      }
-    });
-    if (coreRingRef.current) coreRingRef.current.rotation.z -= dt * 1.1;
-    if (trailRef.current) {
-      const s = worldRuntime.isBoosting
-        ? 1.7 + Math.sin(t * 36) * 0.3
-        : 0.45 + worldRuntime.droneSpeed * 0.045;
-      trailRef.current.scale.set(1, s, 1);
+    // Apply grounded world position & facing yaw to player character
+    if (playerRef.current) {
+      playerRef.current.position.copy(worldRuntime.dronePos);
+      playerRef.current.rotation.y = worldRuntime.droneYaw;
     }
 
     // Shockwave ring & waypoint beacon
     if (pulseRingRef.current) {
       pulseRingRef.current.visible = worldRuntime.pulse.active;
       if (worldRuntime.pulse.active) {
-        pulseRingRef.current.position.set(worldRuntime.pulse.origin.x, 0.25, worldRuntime.pulse.origin.z);
+        pulseRingRef.current.position.set(
+          worldRuntime.pulse.origin.x,
+          worldRuntime.pulse.origin.y + 0.12,
+          worldRuntime.pulse.origin.z,
+        );
         pulseRingRef.current.scale.set(worldRuntime.pulse.radius, worldRuntime.pulse.radius, 1);
         const mat = pulseRingRef.current.material as THREE.MeshBasicMaterial;
         mat.opacity = Math.max(0, 1 - worldRuntime.pulse.radius / worldRuntime.pulse.maxRadius);
@@ -653,8 +757,12 @@ export default function CinemaDrone() {
     if (waypointRef.current) {
       waypointRef.current.visible = !!worldRuntime.waypoint;
       if (worldRuntime.waypoint) {
-        waypointRef.current.position.set(worldRuntime.waypoint.x, 0.08, worldRuntime.waypoint.y);
-        const s = 1 + Math.sin(t * 7) * 0.2;
+        waypointRef.current.position.set(
+          worldRuntime.waypoint.x,
+          groundYRef.current + 0.09,
+          worldRuntime.waypoint.y,
+        );
+        const s = 1 + Math.sin(t * 7) * 0.16;
         waypointRef.current.scale.set(s, 1, s);
       }
     }
@@ -665,50 +773,98 @@ export default function CinemaDrone() {
     for (const pad of INTERACTIVE_PADS) {
       const d = Math.hypot(
         worldRuntime.dronePos.x - pad.position[0],
-        worldRuntime.dronePos.z - pad.position[1]
+        worldRuntime.dronePos.z - pad.position[1],
       );
-      if (d < pad.radius && d < nearestDist) {
+      const inside =
+        Math.abs(worldRuntime.dronePos.x - pad.position[0]) < 6 &&
+        Math.abs(worldRuntime.dronePos.z - pad.position[1] + 7) < 4;
+      if ((inside || d < pad.radius) && d < nearestDist) {
         nearestDist = d;
         nearestPad = pad;
       }
     }
     store.setActivePad(nearestPad);
+    if (nearestPad) {
+      store.markZoneVisited(nearestPad.id);
+    }
 
     // =========================================================================
     // CURSOR-DRIVEN FREE POV CAMERA UPDATE
     // =========================================================================
     if (isFreeCam) {
-      camera.position.lerp(freeCamPosRef.current, Math.min(1, dt * 12));
+      if (playerRef.current) playerRef.current.visible = true;
+      camera.position.lerp(freeCamPosRef.current, 1 - Math.exp(-dt * 14));
       _lookEuler.set(currentPitchRef.current, currentYawRef.current, 0, 'YXZ');
       camera.quaternion.setFromEuler(_lookEuler);
     } else {
-      // Orbit smoothly around the drone based directly on cursor yaw & pitch!
-      const dist = zoomDistRef.current;
+      // Smooth Follow POV orbit with anti-wall-clipping spring-arm raycast!
+      const speedRatio = reducedMotion ? 0 : Math.min(1, worldRuntime.droneSpeed / 5.8);
+      const desiredDist = (followDistance.current = THREE.MathUtils.damp(
+        followDistance.current,
+        zoomDistRef.current * (1 + speedRatio * 0.075),
+        7,
+        dt,
+      ));
       const cosP = Math.cos(currentPitchRef.current);
-      const offsetX = Math.sin(currentYawRef.current) * cosP * dist;
-      const offsetY = -Math.sin(currentPitchRef.current) * dist + 1.85;
-      const offsetZ = Math.cos(currentYawRef.current) * cosP * dist;
+      const offsetX = Math.sin(currentYawRef.current) * cosP * desiredDist;
+      const offsetY = -Math.sin(currentPitchRef.current) * desiredDist + 1.65;
+      const offsetZ = Math.cos(currentYawRef.current) * cosP * desiredDist;
 
-      _camGoal.set(
-        THREE.MathUtils.clamp(worldRuntime.dronePos.x + offsetX, -CORRIDOR_HALF_W + 1.45, CORRIDOR_HALF_W - 1.45),
-        THREE.MathUtils.clamp(worldRuntime.dronePos.y + offsetY, 0.9, 7.2),
-        THREE.MathUtils.clamp(worldRuntime.dronePos.z + offsetZ, -CORRIDOR_HALF_L + 1.6, CORRIDOR_HALF_L - 1.6)
+      const goalX = THREE.MathUtils.clamp(
+        worldRuntime.dronePos.x + offsetX,
+        -CORRIDOR_HALF_W + 2,
+        CORRIDOR_HALF_W - 2,
       );
-      camera.position.lerp(_camGoal, Math.min(1, dt * 7.5));
+      const goalY = Math.max(
+        groundYRef.current + 1.25,
+        THREE.MathUtils.clamp(worldRuntime.dronePos.y + offsetY, 1.25, 24),
+      );
+      const goalZ = THREE.MathUtils.clamp(
+        worldRuntime.dronePos.z + offsetZ,
+        -CORRIDOR_HALF_L + 2,
+        CORRIDOR_HALF_L - 2,
+      );
 
-      if (worldRuntime.shake > 0.005) {
-        camera.position.x += (Math.random() - 0.5) * worldRuntime.shake * 0.65;
-        camera.position.y += (Math.random() - 0.5) * worldRuntime.shake * 0.45;
-        worldRuntime.shake *= Math.exp(-8 * dt);
+      _camGoal.set(goalX, goalY, goalZ);
+      const snap = worldRuntime.snapCamera;
+      if (snap) {
+        worldRuntime.snapCamera = false;
+        camera.position.copy(_camGoal);
+      } else {
+        camera.position.lerp(_camGoal, 1 - Math.exp(-8.5 * dt));
+      }
+
+      if (!reducedMotion && worldRuntime.shake > 0.005) {
+        camera.position.x += (Math.random() - 0.5) * worldRuntime.shake * 0.45;
+        camera.position.y += (Math.random() - 0.5) * worldRuntime.shake * 0.3;
+        worldRuntime.shake *= Math.exp(-9 * dt);
       } else {
         worldRuntime.shake = 0;
       }
 
-      camera.lookAt(
-        worldRuntime.dronePos.x,
-        worldRuntime.dronePos.y + 0.55,
-        worldRuntime.dronePos.z
-      );
+      // Filter terrain steps and lead the player slightly during a run.
+      const lead = speedRatio * 0.085;
+      _camGoal.copy(worldRuntime.dronePos).addScaledVector(worldRuntime.droneVel, lead);
+      _camGoal.y = worldRuntime.dronePos.y + 1.02 + Math.max(0, currentPitchRef.current) * 14;
+      focus.current.lerp(_camGoal, snap ? 1 : 1 - Math.exp(-14 * dt));
+      // Clip the smoothed camera arm too, including during sudden turns.
+      const origin = worldRuntime.dronePos;
+      const samples = Math.ceil(camera.position.distanceTo(origin) / 0.12);
+      for (let i = 1; i <= samples; i++) {
+        _camGoal.copy(origin);
+        _camGoal.y = 1.38;
+        _camGoal.lerp(camera.position, i / samples);
+        if (blocked(_camGoal.x, _camGoal.z, 0.18, _camGoal.y)) {
+          _camGoal.copy(origin);
+          _camGoal.y = 1.38;
+          camera.position.copy(_camGoal.lerp(camera.position, (i - 1) / samples));
+          break;
+        }
+      }
+      if (camera.position.distanceToSquared(origin) < 2.5) {
+        camera.quaternion.setFromEuler(_lookEuler.set(-0.12, currentYawRef.current, 0, 'YXZ'));
+      } else camera.lookAt(focus.current);
+      if (playerRef.current) playerRef.current.visible = camera.position.distanceToSquared(origin) > 2.5;
     }
 
     if (t - lastTelemetryRef.current > 0.08) {
@@ -722,197 +878,10 @@ export default function CinemaDrone() {
     }
   });
 
-  const isWire = visualMode === 'wireframe';
-  const em = visualMode === 'neon' ? 2.6 : 1.7;
-
   return (
     <>
-      <group ref={droneRef} position={[0, DRONE_BASE_Y, 35.5]}>
-        {/* Sculpted Low-Profile Gunmetal Fuselage Spine */}
-        <mesh castShadow receiveShadow>
-          <boxGeometry args={[1.38, 0.34, 2.08]} />
-          <meshPhysicalMaterial
-            color={isWire ? '#A1A1AA' : '#1A1A20'}
-            metalness={0.92}
-            roughness={0.22}
-            clearcoat={0.85}
-            clearcoatRoughness={0.14}
-            wireframe={isWire}
-          />
-        </mesh>
-
-        {/* Central Raised Aero Hood / Spine Ridge */}
-        <mesh position={[0, 0.19, -0.05]} castShadow>
-          <boxGeometry args={[0.74, 0.16, 1.56]} />
-          <meshPhysicalMaterial
-            color={isWire ? '#FFFFFF' : '#23232A'}
-            metalness={0.94}
-            roughness={0.18}
-            clearcoat={1}
-            clearcoatRoughness={0.1}
-            wireframe={isWire}
-          />
-        </mesh>
-
-        {/* Diagonal Structural Fairing Bridges */}
-        {DUCTS.map((d, i) => (
-          <mesh
-            key={`bridge-${i}`}
-            position={[d.x * 0.56, 0.02, d.z * 0.56]}
-            rotation={[0, Math.atan2(d.x, d.z), 0]}
-            castShadow
-          >
-            <boxGeometry args={[0.68, 0.24, 0.92]} />
-            <meshPhysicalMaterial
-              color="#16161B"
-              metalness={0.9}
-              roughness={0.24}
-              clearcoat={0.8}
-              wireframe={isWire}
-            />
-          </mesh>
-        ))}
-
-        {/* Top Circular Recessed Core Dial + Dual Glowing Rings */}
-        <group position={[0, 0.28, -0.02]}>
-          <mesh>
-            <cylinderGeometry args={[0.38, 0.44, 0.1, 32]} />
-            <meshPhysicalMaterial color="#111114" metalness={0.95} roughness={0.15} clearcoat={1} />
-          </mesh>
-          <mesh ref={coreRingRef} position={[0, 0.055, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.28, 0.34, 32]} />
-            <meshBasicMaterial color="#FFFFFF" toneMapped={false} />
-          </mesh>
-          <mesh position={[0, 0.058, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[0.19, 0.24, 24]} />
-            <meshBasicMaterial color="#E11D2E" toneMapped={false} />
-          </mesh>
-          <mesh position={[0, 0.04, 0]}>
-            <cylinderGeometry args={[0.16, 0.16, 0.06, 20]} />
-            <meshPhysicalMaterial color="#27272A" metalness={0.95} roughness={0.1} />
-          </mesh>
-        </group>
-
-        {/* Front Recessed Cinema Camera Visor Slit */}
-        <group position={[0, -0.02, -1.06]}>
-          <mesh>
-            <boxGeometry args={[0.62, 0.14, 0.1]} />
-            <meshBasicMaterial color="#050505" />
-          </mesh>
-          <mesh position={[0, 0, -0.052]}>
-            <boxGeometry args={[0.42, 0.055, 0.02]} />
-            <meshBasicMaterial color="#FFFFFF" toneMapped={false} />
-          </mesh>
-          <mesh position={[0, -0.18, -2.5]} rotation={[Math.PI / 2 - 0.12, 0, 0]}>
-            <coneGeometry args={[1.3, 4.9, 24, 1, true]} />
-            <meshBasicMaterial
-              color="#FFF6E8"
-              transparent
-              opacity={visualMode === 'neon' ? 0.08 : 0.042}
-              side={THREE.DoubleSide}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-            />
-          </mesh>
-        </group>
-
-        {/* Rear Signal Crimson Brake Bar + Boost Exhaust */}
-        <mesh position={[0, 0.04, 1.06]}>
-          <boxGeometry args={[0.56, 0.065, 0.04]} />
-          <meshBasicMaterial color="#E11D2E" toneMapped={false} />
-        </mesh>
-        <mesh ref={trailRef} position={[0, 0.01, 1.48]} rotation={[Math.PI / 2, 0, 0]}>
-          <coneGeometry args={[0.2, 0.85, 16]} />
-          <meshBasicMaterial
-            color="#E11D2E"
-            transparent
-            opacity={0.78}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-          />
-        </mesh>
-
-        {/* 4 WIDE SCULPTED DUCTED ROTOR SHROUDS */}
-        {DUCTS.map((d, idx) => (
-          <group key={idx} position={[d.x, 0.02, d.z]}>
-            <mesh rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
-              <torusGeometry args={[0.68, 0.155, 16, 42]} />
-              <meshPhysicalMaterial
-                color={isWire ? '#A1A1AA' : '#1E1E24'}
-                metalness={0.93}
-                roughness={0.2}
-                clearcoat={0.9}
-                clearcoatRoughness={0.12}
-                wireframe={isWire}
-              />
-            </mesh>
-            <mesh>
-              <cylinderGeometry args={[0.56, 0.56, 0.24, 32, 1, true]} />
-              <meshStandardMaterial color="#09090C" side={THREE.DoubleSide} metalness={0.7} roughness={0.4} />
-            </mesh>
-            <mesh position={[0, 0.145, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[0.64, 0.024, 10, 42]} />
-              <meshStandardMaterial
-                color={d.rimColor}
-                emissive={d.rimColor}
-                emissiveIntensity={em * 1.45}
-                toneMapped={false}
-              />
-            </mesh>
-            <mesh position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[0.835, 0.018, 8, 42]} />
-              <meshStandardMaterial
-                color={d.outerArc}
-                emissive={d.outerArc}
-                emissiveIntensity={em * 1.35}
-                toneMapped={false}
-              />
-            </mesh>
-            <mesh>
-              <cylinderGeometry args={[0.11, 0.13, 0.18, 16]} />
-              <meshStandardMaterial color="#27272A" metalness={0.9} roughness={0.2} />
-            </mesh>
-            <group
-              ref={(el) => {
-                rotorRefs.current[idx] = el;
-              }}
-              position={[0, 0.03, 0]}
-            >
-              {[0, (Math.PI * 2) / 3, (Math.PI * 4) / 3].map((ang) => (
-                <mesh
-                  key={ang}
-                  rotation={[0.18, ang, 0]}
-                  position={[Math.sin(ang) * 0.25, 0, Math.cos(ang) * 0.25]}
-                >
-                  <boxGeometry args={[0.11, 0.018, 0.44]} />
-                  <meshStandardMaterial color="#18181B" metalness={0.7} roughness={0.35} />
-                </mesh>
-              ))}
-            </group>
-            <mesh position={[0, -0.18, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-              <circleGeometry args={[0.48, 24]} />
-              <meshBasicMaterial
-                color={d.rimColor}
-                transparent
-                opacity={0.14}
-                depthWrite={false}
-                blending={THREE.AdditiveBlending}
-              />
-            </mesh>
-          </group>
-        ))}
-
-        {/* Soft Red Ground Reflection Halo */}
-        <mesh position={[0, -DRONE_BASE_Y + 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[1.65, 32]} />
-          <meshBasicMaterial
-            color="#7F1D1D"
-            transparent
-            opacity={0.35}
-            depthWrite={false}
-            blending={THREE.AdditiveBlending}
-          />
-        </mesh>
+      <group ref={playerRef} position={[0, 0, 20.5]}>
+        <PlayerCharacter />
       </group>
 
       {/* Shockwave Pulse Ring */}

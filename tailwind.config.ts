@@ -11,13 +11,16 @@ const config: Config = {
       colors: {
         obsidian: '#050505',
         void: '#111114',
+        ivory: '#F8E3C7',
+        cream: '#FBE7CC',
+        ink: '#231F20',
         crimson: '#E11D2E',
+        'crimson-text': '#F87171',
         burgundy: '#7F1D1D',
         silver: '#A1A1AA',
         hairline: '#27272A',
-        // Legacy aliases mapped to official RenderX brand tokens
+        // Retained brand accent aliases (legacy `cyber: '#FFFFFF'` removed)
         electric: '#E11D2E',
-        cyber: '#FFFFFF',
         ember: '#991B1B',
       },
       fontFamily: {
