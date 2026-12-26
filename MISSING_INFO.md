@@ -91,6 +91,12 @@ Confirm how each item should be credited (and whether any should be replaced):
 ### 13. Production Domain (`NEXT_PUBLIC_SITE_URL`)
 - [ ] Provide your live production domain (e.g. `https://yourdomain.com`) so `robots.txt`, `sitemap.xml`, canonical URLs, Open Graph tags, and `Organization` JSON-LD stop falling back to `http://localhost:3000`.
 
+### 14. Additional 3D World Artwork & Drive Quota Notes
+- [ ] **Flat front & back print artwork for `Flower Tee`**: Only a side-profile model photo (`329×950`) existed in the source PDF, so the 3D wardrobe maps a clean partial back graphic crop. Supply full straight-on artwork to upgrade the 3D tee.
+- [ ] **Higher-resolution bottle labels & coffee pouch artwork**: `french-essence-label.webp` (`109×142`), `lavie-luxe-label.webp` (`123×125`), and `brewva-bag-label.webp` were cropped cleanly from PDF poster mockups to avoid fake `demo@gmail.com` / `+91 12345 67890` text. Supply clean standalone flat label exports for sharper macro close-ups.
+- [ ] **Google Drive shared API quota (`403 RATE_LIMIT_EXCEEDED`)**: Folders `Graphics Work` (`12YnJvn-...`, 13 items) and `SaaS Marketing Work` (`1KENz9VK-...`, 4 items incl. `Qblocks Graphics.pdf`) were listed; remaining Drive downloads and 6 other folders were rate-limited by Google's shared project quota (`1071006060591`). All 8 folder URLs are linked directly inside Zone 03 (`Video & Motion` → `All 8 Drive Folders`).
+- [ ] **Self-authored 3D model provenance**: Every 3D object in `/` (XR Monogram, Apparel Wardrobe, sculpted garments/hangers, Brewva pouch/cup/takeaway cup, perfume flacons, cinema camera/tripod/reels, lounge chairs/table/mics/softbox, stationery/gift box, laptop/smartphones/tablet, and particle halo) is **100% procedurally modeled in Three.js** inside this repo (zero unlicensed third-party 3D models).
+
 ---
 
 **Reply with filled items / links / high-res assets whenever ready — we can drop them straight into `src/data/renderx.ts`, `src/data/copy.ts`, and `public/portfolio/`.**
